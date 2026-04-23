@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>淡海新市鎮 - 投資回報模擬器</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; color: #333; line-height: 1.6; padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h2 { text-align: center; color: #2c3e50; margin-bottom: 30px; }
+        .dashboard { display: flex; gap: 30px; flex-wrap: wrap; }
+        .controls { flex: 1; min-width: 300px; background: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #e9ecef; }
+        .chart-container { flex: 2; min-width: 400px; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; font-weight: bold; margin-bottom: 8px; color: #495057; }
+        input[type="number"], select { width: 100%; padding: 10px; border: 1px solid #ced4da; border-radius: 5px; font-size: 16px; box-sizing: border-box; }
+        .result-box { background: #e3f2fd; padding: 15px; border-radius: 5px; margin-top: 20px; border-left: 5px solid #2196f3; }
+        .result-box h3 { margin: 0 0 10px 0; color: #1565c0; font-size: 18px;}
+        .result-value { font-size: 24px; font-weight: bold; color: #0d47a1; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>淡海新市鎮二期一區：土地投資潛力模擬器</h2>
+    
+    <div class="dashboard">
+        <div class="controls">
+            <div class="form-group">
+                <label for="regionSelect">選擇評估地段：</label>
+                <select id="regionSelect" onchange="calculate()">
+                    <option value="xia" data-price="4200" data-growth="38.1">下圭柔山段 (指標穩健區)</option>
+                    <option value="lin" data-price="4500" data-growth="60.0">林子段 (高價核心區)</option>
+                    <option value="niu" data-price="600" data-growth="150.0">興化店牛埔子 (低基期爆發區)</option>
+                    <option value="avg" data-price="2500" data-growth="58.6" selected>全區平均值</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="investAmount">預計投資金額 (萬元)：</label>
+                <input type="number" id="investAmount" value="5000" min="100" step="100" oninput="calculate()">
+            </div>
+
+            <div class="form-group">
+                <label for="holdYears">預期持有時間 (年)：</label>
+                <input type="number" id="holdYears" value="3" min="1" max="10" oninput="calculate()">
+            </div>
+
+            <div class="form-group">
+                <label for="customGrowth">自訂保守年化增長率 (%)：</label>
+                <input type="number" id="customGrowth" value="8" min="1" max="50" oninput="calculate()">
+                <small style="color: #6c757d;">*註：歷史漲幅為過去兩年數據，未來預測建議採保守年化率。</small>
+            </div>
+
+            <div class="result-box">
+                <h3>預估期滿總價值</h3>
+                <div class="result-value" id="futureValue">NT$ 6,298 萬</div>
+                <p style="margin: 5px 0 0 0; font-size: 14px; color: #555;">預估淨利潤：<span id="netProfit" style="font-weight:bold; color: #2e7d32;">1,298 萬</span></p>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="growthChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+    let growthChart;
+
+    function formatCurrency(num) {
+        return new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 }).format(num);
+    }
+
+    function calculate() {
+        // 獲取輸入值
+        const investAmount = parseFloat(document.getElementById('investAmount').value) || 0;
+        const holdYears = parseFloat(document.getElementById('holdYears').value) || 0;
+        const customGrowth = parseFloat(document.getElementById('customGrowth').value) || 0;
+        
+        // 獲取選擇的地段歷史數據
+        const select = document.getElementById('regionSelect');
+        const selectedOption = select.options[select.selectedIndex];
+        const regionName = selectedOption.text.split(' ')[0];
+        const historyGrowth = parseFloat(selectedOption.getAttribute('data-growth'));
+
+        // 計算複利價值
+        const rate = customGrowth / 100;
+        const futureValue = investAmount * Math.pow((1 + rate), holdYears);
+        const netProfit = futureValue - investAmount;
+
+        // 更新 UI
+        document.getElementById('futureValue').innerText = `NT$ ${formatCurrency(futureValue)} 萬`;
+        document.getElementById('netProfit').innerText = `${formatCurrency(netProfit)} 萬`;
+
+        // 更新圖表
+        updateChart(investAmount, futureValue, regionName, holdYears, customGrowth);
+    }
+
+    function updateChart(initial, future, region, years, rate) {
+        const ctx = document.getElementById('growthChart').getContext('2d');
+        
+        // 產生逐年的數據點
+        const labels = ['目前 (第 0 年)'];
+        const dataPoints = [initial];
+        
+        for(let i = 1; i <= years; i++) {
+            labels.push(`第 ${i} 年`);
+            dataPoints.push(initial * Math.pow((1 + rate/100), i));
+        }
+
+        if (growthChart) {
+            growthChart.destroy();
+        }
+
+        growthChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: `資產成長軌跡 (${region}) - 單位: 萬元`,
+                    data: dataPoints,
+                    backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                    borderColor: 'rgba(54, 162, 235, 1)',
+                    borderWidth: 1,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: '金額 (萬元)'
+                        }
+                    }
+                },
+                plugins: {
+                    title: {
+                        display: true,
+                        text: '預期持有期間資產變化圖',
+                        font: { size: 16 }
+                    }
+                }
+            }
+        });
+    }
+
+    // 初始化執行一次
+    window.onload = calculate;
+</script>
+
+</body>
+</html>
